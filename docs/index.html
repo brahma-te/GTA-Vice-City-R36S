@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://raw.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>GTA Vice City · R36S</title>
+<link rel="icon" type="image/svg+xml" href="./pad.svg">
+<link rel="stylesheet" href="./screen.css">
+<script defer src="./builder.js"></script>
+<script defer src="./screen.js"></script>
+</head>
+<body class="gtavc" data-filename="GTA-Vice-City-R36S.sh" data-version="1.2.0" data-manifest="39129078f3f0d582fe972e7542e2ab1c455628e5279df13a7ab33d464bf5095e" data-size="18991052">
+<main>
+  <header>
+    <a class="brand" href="https://github.com/brahma-te/GTA-Vice-City-R36S" aria-label="R36S on GitHub"><img src="./pad.svg" width="28" height="28" alt="">R36S <span>/</span> PORTS</a>
+    <nav aria-label="Language / Мова">
+      <button type="button" data-lang="en" aria-pressed="true" lang="en">EN</button>
+      <button type="button" data-lang="uk" aria-pressed="false" lang="uk">УКР</button>
+    </nav>
+  </header>
+  <section class="hero">
+    <div class="eyebrow"><span data-t="type">Offline installer</span> · v1.2.0</div>
+    <h1>GTA Vice City</h1>
+    <div class="file"><span class="dot"></span>GTA-Vice-City-R36S.sh</div>
+    <div class="scene" aria-hidden="true"><svg viewBox="0 0 200 116" xmlns="http://www.w3.org/2000/svg">
+  <defs><linearGradient id="sun" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ffd689"/><stop offset=".5" stop-color="#ff83a2"/><stop offset="1" stop-color="#ce54b0"/></linearGradient>
+    <clipPath id="stripes"><path d="M0 0h200v40H0zm0 42h200v7H0zm0 10h200v7H0zm0 10h200v6H0zm0 10h200v5H0zm0 9h200v5H0z"/></clipPath>
+  </defs>
+  <circle cx="109" cy="53" r="46" fill="url(#sun)" clip-path="url(#stripes)"/>
+  <path d="M5 90V59h15v11h9V48h13v-7h5v7h8v34h14V55h12v-4h4v8h10v31h13V77h12v-8h10v6h12v14h12v-6h33v13H5z" fill="#573968"/>
+  <path fill="#222335" d="M5 95V76h19V64h10v21h8V59h17v28h22V70h22v18h22V78h18v14h54V97H5z"/>
+  <path stroke="#6ffad6" stroke-width="2" fill="none" d="M42 85V59h19m-16 5h11m-11 6h10m-10 6h11m23 9V70h24v14m-21-9h17m-17 5h17M11 97h179"/>
+  <path fill="#101c2c" d="M160 96q4-31-12-61l-4 1q12 34 7 60zm-12-59q-32-30-56-1l22-5-6 5 16-3-2 3 25 3q-23-3-34 26l14-11-1 5 10-10 1 4 11-15q8 0 15 22l3-6 8 14q4-22-18-33 12-4 24 0l-4-4 21 9q-12-27-45-12l13-10-5 1 18-14q-25-2-32 23-12-25-33-20l13 8-4 1 9 4-4 2z"/>
+  <path stroke="#dd85bf" stroke-width="2" d="M39 102h22m14 0h66m14 0h32m-124 5h47m10 0h42m-68 5h29"/>
+</svg></div>
+  </section>
+  <section class="panel">
+    <div class="number"><span id="amount"></span><span id="percent">0%</span></div>
+    <progress id="track" aria-label="Download" max="100" value="0"></progress>
+    <div aria-live="polite" aria-atomic="true">
+      <h2 id="heading">Download the offline installer</h2>
+      <p id="hint">One .sh file for your R36S. The handheld can stay offline.</p>
+    </div>
+    <button type="button" id="download">
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span id="button-text">Download .sh</span>
+    </button>
+    <noscript>Enable JavaScript to prepare the installer. Увімкни JavaScript для підготовки файла.</noscript>
+  </section>
+  <section class="steps">
+    <h2 data-t="transfer">Copy both to your SD card</h2>
+    <p data-t="port">Place these side by side in the ports folder.</p>
+    <ul>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V5c0-1 1-2 2-2h6l2 3h8c1 0 2 1 2 2v11c0 1-1 2-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></svg>
+      <div><code>Grand Theft Auto Vice City/</code><small data-t="game">Your full classic Steam folder</small></div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5Zm9 1v5h5M9 12l2 2-2 2m4 0h2"/></svg>
+      <div><code>GTA-Vice-City-R36S.sh</code><small data-t="script">The file you just downloaded</small></div></li>
+    </ul>
+    <p class="last" data-t="last">Open Ports on your R36S and run the installer. No Wi-Fi or extra ZIP required.</p>
+    <p data-t="note">The Definitive Edition is not supported.</p>
+    <details><summary><span data-t="checks">File checksum</span> · SHA-256</summary><code id="sum">749ad74ecd4e9d83e8e005d0dd5539d5f714f8581abb0cb4e8f68618fb43e0c1</code></details>
+  </section>
+  <footer><p data-t="privacy">Your Steam files stay on your computer. This page only downloads the installer components.</p>
+  <a id="source" href="https://github.com/brahma-te/GTA-Vice-City-R36S#english" data-t="source">Instructions &amp; credits</a></footer>
+</main>
+</body>
+</html>

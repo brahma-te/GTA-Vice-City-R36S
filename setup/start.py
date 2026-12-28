@@ -168,7 +168,7 @@ def stage(origin, cfg, payload, args, screen):
                 return 0
             if layout == 'both':
                 check_links(root, cfg, origin)
-            info = fresh_install(root, cfg, payload, files, layout, bundle['version'], screen.progress)
+            info = fresh_install(root, cfg, origin, files, layout, bundle['version'], screen.progress)
         if args.verify:
             if info['layout'] == 'both':
                 for path, raw in shortcuts(root,cfg).items():

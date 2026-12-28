@@ -45,7 +45,7 @@ class Setup(unittest.TestCase):
         self.steam.mkdir()
         self.archive = self.root / 'gta3.zip'
         self.control = self.root / 'Game setup.sh'
-        self.control.write_bytes(b'stub launcher')
+        self.header = b'stub launcher'
         self.target = self.root / 'r36s_gta3'
         self.files = {k: k.encode() for k in (
             'libs/libgta-davos.so', 'libs/libgta-davos-vulkan.so', 'r36s/try-vulkan',
@@ -57,15 +57,18 @@ class Setup(unittest.TestCase):
             p.write_bytes(data)
         (self.steam / 'game.exe').write_bytes(b'ignore')
         runtime = {'re3': b'stub', 're3.ini': stub_ini(), 'Data/over.dat': b'override'}
+        self.runtime = runtime
+        self.script = self.header + b''.join(runtime[k] for k in sorted(runtime))
+        self.control.write_bytes(self.script)
         with zipfile.ZipFile(self.archive, 'w') as z:
             for k, data in runtime.items():
-                z.writestr('pkg/' + k, data)
+                z.writestr('gta3/' + k, data)
             z.writestr('../not-extracted', b'never')
         self.cfg = dict(game='gta3', steam='Classic game', appid='123', steam_build='testbuild',
                         slug='r36s_gta3', engine='re3', title='Game',
-                        archive=['https://example.invalid/', *signature(self.archive.read_bytes())],
+                        archive=['https://github.com/PortsMaster-MV/PortMaster-MV-New/releases/download/2025-10-07_1242/gta3.zip', *signature(self.archive.read_bytes())],
                         data={k: signature(data) for k, data in originals.items()},
-                        port={k: ['pkg/' + k, *signature(data)] for k, data in runtime.items()})
+                        port={k: ['gta3/' + k, *signature(data)] for k, data in runtime.items()})
         self.packet = {**self.files, 'manifest.json': inst.encoded(dict(
             cfg=self.cfg, version='0.test', files={k: inst.sha(v) for k,v in self.files.items()}))}
         self.screen = menu.Display('Game', False)
@@ -157,6 +160,9 @@ class Setup(unittest.TestCase):
     def test_fail_closed(self):
         original = self.steam / 'AUDIO/FILE.BIN'
         self.archive.write_bytes(self.archive.read_bytes() + b'x')
+        with self.assertRaises(ValueError):
+            package.port_members(self.cfg, self.archive)
+        self.control.write_bytes(self.script + b'x')
         with self.assertRaises(inst.SetupError):
             self.setup('--install')
         self.assertFalse(self.target.exists())
@@ -175,6 +181,79 @@ class Setup(unittest.TestCase):
             with self.assertRaises(inst.SetupError):
                 inst.path_key(path)
 
+    def test_stream_checks_all_included_components(self):
+        self.assertEqual(inst.port_files(self.control, self.cfg, lambda *_: None)[0], self.runtime)
+        for v in self.runtime.values():
+            raw = self.script
+            i = raw.index(v, len(self.header))
+            self.control.write_bytes(raw[:i]+bytes([raw[i] ^ 1])+raw[i+1:])
+            with self.assertRaises(inst.SetupError):
+                self.setup('--install')
+            self.assertFalse(self.target.exists())
+            self.assertFalse(list(self.root.glob('.*-setup-*')))
+        for data in (self.script[:-1], self.script + b'x', self.header):
+            self.control.write_bytes(data)
+            with self.assertRaises(inst.SetupError):
+                self.setup('--install')
+            self.assertFalse(self.target.exists())
+
+    def test_no_extra_input_or_network(self):
+        self.archive.unlink()
+        self.assertEqual(set(self.root.iterdir()), {self.steam,self.control})
+        with patch('socket.socket', side_effect=AssertionError('Network access')):
+            self.setup('--install')
+            self.setup('--verify')
+        info = json.loads((self.target/'r36s.json').read_bytes())
+        self.assertEqual(info['origin'], 'embedded')
+        self.assertEqual(info['port_sha256'], inst.sha(self.script[len(self.header):]))
+        self.archive.write_bytes(b'not a zip')
+        self.assertEqual(self.setup('--verify'),0)
+
+    def test_existing_external_archive_cannot_override_installer(self):
+        self.archive.write_bytes(b'invalid')
+        self.assertEqual(self.setup('--install'),0)
+        self.assertEqual((self.target/'re3').read_bytes(),self.runtime['re3'])
+        self.assertEqual(self.archive.read_bytes(),b'invalid')
+
+    def test_developer_archive_checks(self):
+        raw = self.archive.read_bytes()
+        self.assertEqual(b''.join(package.port_members(self.cfg, self.archive)),self.script[len(self.header):])
+        self.assertFalse((self.root / 'not-extracted').exists())
+        for data in (raw[:-1], raw+b'x'):
+            self.archive.write_bytes(data)
+            with self.assertRaises(ValueError):
+                package.port_members(self.cfg,self.archive)
+        self.archive.write_bytes(raw)
+        for key, val in [('unsafe', ['../x', 2, 'a'*64]),
+                         ('bad-size',['gta3/re3', 99, 'a'*64]),
+                         ('bad-hash',['gta3/re3', 4, 'a'*64])]:
+            wrong = dict(self.cfg, port={key:val})
+            with self.assertRaises(ValueError):
+                package.port_members(wrong,self.archive)
+        with self.assertRaises(ValueError):
+            package.port_members(dict(self.cfg,archive=['https://example.invalid/',*signature(raw)]),self.archive)
+
+    def test_real_offline_wrapper(self):
+        # Exercise the exact Bash/Python entry point on a self-contained fixture.
+        self.archive.unlink()
+        self.assertEqual(set(self.root.iterdir()),{self.steam,self.control})
+        def call(*args):
+            return subprocess.run(['bash',str(self.control),*args],cwd=self.root,
+                                  capture_output=True,timeout=20)
+        header = package.setup_section(self.cfg,self.files)
+        whole = header + self.script[len(self.header):]
+        for bad in (header, whole[:-1], whole+b'!', whole[:-1]+bytes([whole[-1]^1])):
+            self.control.write_bytes(bad)
+            self.assertNotEqual(call('--install').returncode,0)
+            self.assertFalse(self.target.exists())
+        self.control.write_bytes(whole)
+        for action in ('--check','--install','--verify'):
+            result = call(action)
+            self.assertEqual(result.returncode,0,result.stderr+result.stdout)
+        self.assertEqual((self.target/'re3').read_bytes(),self.runtime['re3'])
+        self.assertEqual(self.control.read_bytes(),whole)
+        self.assertEqual(set(self.root.iterdir()),{self.steam,self.control,self.target})
+
     def test_rollback(self):
         (self.steam / 'AUDIO/FILE.BIN').write_bytes(b'wrong')
         with self.assertRaisesRegex(inst.SetupError, 'testbuild'):
@@ -187,7 +266,7 @@ class Setup(unittest.TestCase):
                 self.setup('--install')
         self.assertFalse(self.target.exists())
         self.assertFalse(list(self.root.glob('.*-setup-*')))
-        self.assertEqual(self.control.read_bytes(), b'stub launcher')
+        self.assertEqual(self.control.read_bytes(), self.script)
 
     def test_preserve_existing_data(self):
         path = self.root / 'Game - Vulkan.sh'

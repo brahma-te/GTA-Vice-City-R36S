@@ -1,7 +1,7 @@
 """Install only user-owned Steam files plus a verified PortMaster runtime."""
 from pathlib import Path, PurePosixPath
 from i18n import language, tr
-import hashlib, io, json, os, re, shutil, ssl, stat, time, urllib.parse, urllib.request, zipfile
+import hashlib, json, os, re, shutil, stat, time
 
 class SetupError(Exception):
     pass
@@ -166,42 +166,27 @@ def exact(path, attrs):
     require(plain(path) and path.stat().st_size == attrs[0] and stream_hash(path) == attrs,
             tr('hash', path.name))
 
-def port_files(root, cfg, sources, progress):
-    # No launchers or DLLs from the PC are executed. Only the exact pinned
-    # member names and checksums are accepted. Never extract an entire ZIP.
-    url, n, signature = cfg['archive']
-    local = root / (cfg['game'] + '.zip')
-    if 'port.zip' in sources:
-        raw = sources['port.zip']
-        origin = 'bundle'
-    elif os.path.lexists(local):
-        exact(local, [n, signature])
-        raw = local.read_bytes()
-        origin = 'local ZIP'
-    else:
-        progress(4, tr('download'))
-        require(url.startswith('https://github.com/PortsMaster-MV/PortMaster-MV-New/releases/download/'),
-                tr('port_url'))
-        try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'R36S-Steam-Setup/1.0'})
-            with urllib.request.urlopen(req, timeout=40, context=ssl.create_default_context()) as r:
-                require(urllib.parse.urlsplit(r.geturl()).scheme == 'https', tr('https'))
-                raw = r.read(n + 1)
-        except (OSError, ValueError) as exc:
-            raise SetupError(tr('connect', cfg['game'])) from exc
-        origin = 'PortMaster'
-    require(len(raw) == n and sha(raw) == signature, tr('port_version'))
+def port_files(script, cfg, progress):
+    """Read only the fixed, individually checked members from our own trailer."""
+    progress(4, tr('embedded'))
+    require(plain(script), tr('launcher'))
+    members = sorted(cfg['port'].items())
+    for rel, (_, size, _) in members:
+        path_key(rel)
+        require(0 < size < 24000000, tr('port_size', rel))
+    total = sum(spec[1] for _, spec in members)
+    require(0 < total < script.stat().st_size, tr('runtime_damage'))
     files = {}
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        require(len(z.namelist()) == len(set(z.namelist())), tr('port_names'))
-        for rel, (member, size, key) in cfg['port'].items():
-            path_key(rel)
-            entry = z.getinfo(member)
-            require(entry.file_size == size and size < 24000000, tr('port_size', rel))
-            data = z.read(entry)
-            require(sha(data) == key, tr('broken', member))
+    aggregate = hashlib.sha256()
+    with script.open('rb') as src:
+        src.seek(-total, os.SEEK_END)
+        for rel, (member, size, key) in members:
+            data = src.read(size)
+            require(len(data) == size and sha(data) == key, tr('broken', member))
+            aggregate.update(data)
             files[rel] = data
-    return files, origin
+        require(not src.read(1), tr('runtime_damage'))
+    return files, aggregate.hexdigest()
 
 def resolve_names(cfg):
     folder_names = {}
@@ -248,14 +233,14 @@ def validate(root, cfg, files, deep=False, progress=lambda *_: None, mode=None):
     require(os.access(root / cfg['engine'], os.X_OK), tr('no_exec'))
     return info
 
-def fresh_install(root, cfg, bundle, files, layout, version, progress):
+def fresh_install(root, cfg, script, files, layout, version, progress):
     target = root / cfg['slug']
     require(not os.path.lexists(target), tr('dir_exists', cfg['slug']))
     progress(2, tr('checking'))
     source = scan_steam(root, cfg)
     total = sum(n for n, _ in cfg['data'].values())
     require(shutil.disk_usage(root).free > total + 128 * 1024 * 1024, tr('space'))
-    runtime, origin = port_files(root, cfg, bundle, progress)
+    runtime, port_hash = port_files(script, cfg, progress)
     names = resolve_names(cfg)
     replaced = {k.casefold() for k in runtime}
     stage = root / ('.' + cfg['slug'] + '-setup-' + os.urandom(6).hex())
@@ -284,7 +269,7 @@ def fresh_install(root, cfg, bundle, files, layout, version, progress):
             put(stage / path_key(key), data, 0o755 if key.endswith(('.run', '/try-vulkan')) else 0o644)
         info = dict(layout=layout, language=language(), engine=cfg['engine'],
                     source=cfg['steam'], build=cfg['steam_build'],
-                    version=version, origin=origin, copied=len(cfg['data']), port_sha256=cfg['archive'][2])
+                    version=version, origin='embedded', copied=len(cfg['data']), port_sha256=port_hash)
         put(stage / 'r36s.json', encoded(info))
         require(validate(stage, cfg, files, True, progress) == info, tr('verify_failed'))
         sync_dir(stage)

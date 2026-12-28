@@ -1,23 +1,27 @@
 #!/bin/bash
-# R36S self-contained launcher. Binary data follows the shell header.
+# Offline R36S launcher. Read only the small setup section on normal launches.
 exec python3 -IBS - "$0" "$@" <<'PY_R36S'
 from pathlib import Path
-import io, hashlib, json, sys, zipfile, types, traceback
+import hashlib, io, json, sys, types, zipfile, traceback
 try:
-    origin=Path(sys.argv[1]).absolute()
-    if origin.is_symlink() or origin.stat().st_size>8000000:
-        raise ValueError('Invalid installer / Некоректний інсталятор')
-    blob=origin.read_bytes()
-    tag=b'\n# R36S_BUNDLE\n'
-    raw=blob.partition(tag)[2]
-    if hashlib.sha256(raw).hexdigest()!='@BUNDLE_SHA256@':
-        raise ValueError('Damaged R36S installer / Пошкоджено інсталятор R36S')
-    with zipfile.ZipFile(io.BytesIO(raw))as z:
-        payload={k:z.read(k)for k in z.namelist()}
-    del blob,raw
+    origin = Path(sys.argv[1]).absolute()
+    start, length, total = @HEADER_BYTES@, @BUNDLE_BYTES@, @TOTAL_BYTES@
+    if origin.is_symlink() or not origin.is_file() or origin.stat().st_size != total:
+        raise ValueError('Incomplete installer / Неповний інсталятор')
+    with origin.open('rb') as f:
+        f.seek(start)
+        raw = f.read(length)
+    if hashlib.sha256(raw).hexdigest() != '@BUNDLE_SHA256@':
+        raise ValueError('Damaged installer / Пошкоджено інсталятор')
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        payload = {k:z.read(k) for k in z.namelist()}
+    parts = json.loads(payload['manifest.json'])['cfg']['port']
+    if sum(x[1] for x in parts.values()) != total - start - length:
+        raise ValueError('Incomplete runtime / Неповні дані рушія')
+    del parts, raw
     for name in ('i18n','installer','menu','pad_exit','start'):
-        mod=types.ModuleType(name)
-        sys.modules[name]=mod
+        mod = types.ModuleType(name)
+        sys.modules[name] = mod
         exec(compile(payload[name+'.py'],name+'.py','exec'),mod.__dict__)
     sys.exit(sys.modules['start'].main(origin,payload,sys.argv[2:]))
 except Exception:
