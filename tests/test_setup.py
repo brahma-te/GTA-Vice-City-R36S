@@ -374,6 +374,22 @@ class Setup(unittest.TestCase):
                     self.assertEqual('←' in labels and '→' in labels,interactive)
                     self.assertTrue(any(c.args[-1]==menu.ACCENT for c in rect.call_args_list))
 
+    def test_fps_instructions(self):
+        self.addCleanup(i18n.use,i18n.language())
+        for code,word in [('uk','вимкненим'),('en','OFF')]:
+            i18n.use(code)
+            with patch.object(self.screen,'text') as draw:
+                self.screen.fps_notice(323)
+                hint,warning=[c.args[0] for c in draw.call_args_list]
+                self.assertIn('Select + X',hint)
+                self.assertIn('60 FPS → UNLIM → 30 FPS',hint)
+                self.assertIn('Frame Limiter',warning)
+                self.assertIn(word,warning)
+            self.assertEqual(inst.QUALITY['Graphics']['FrameLimiter'],'0')
+            for vc in (True, False):
+                rows=inst.controller_profile(inst.max_quality(stub_ini(vc))).decode().splitlines()
+                self.assertEqual([r for r in rows if r.startswith('FrameLimiter=')],['FrameLimiter=0'])
+
     def test_quit_only_own_child(self):
         # Use a private copy of the system sleep helper as a stand-in.
         exe = self.root / 'test-sleep'

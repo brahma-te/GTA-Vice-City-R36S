@@ -19,7 +19,7 @@ int main(int argc,char **argv){
     void *sdl=need("libSDL2-2.0.so.0",RTLD_NOW|RTLD_GLOBAL);
     void *mali=need("libMali.so",RTLD_NOW|RTLD_GLOBAL);
     void *p=need(argv[1],RTLD_NOW|RTLD_LOCAL);
-    const char *a[]={"SDL_GL_SwapWindow","SDL_GameControllerGetAxis","SDL_GL_GetProcAddress","sem_wait","opendir","readdir","closedir"};
+    const char *a[]={"SDL_GL_SwapWindow","SDL_GameControllerGetAxis","SDL_GameControllerGetButton","SDL_GL_GetProcAddress","sem_wait","opendir","readdir","closedir"};
     for(unsigned i=0;i<sizeof(a)/sizeof(*a);i++)sym(p,a[i]);
     sym(mali,"glDrawElements");sym(mali,"glBindVertexArray");sym(mali,"glInvalidateFramebuffer");
     unsigned char version[3]={0};

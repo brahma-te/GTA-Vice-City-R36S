@@ -6,7 +6,7 @@ cd "$(dirname "$0")/src"
 inc=${VK_DEV_INCLUDE:-/usr/include}
 cc=${HOST_CC:-gcc}
 tmp=$(mktemp -d)
-trap 'rm -f -- "$tmp/thermal" "$tmp/geometry" "$tmp/blocks" "$tmp/index" "$tmp/audio" "$tmp/center" "$tmp/generated.h" "$tmp/queue"; rmdir "$tmp"' EXIT
+trap 'rm -f -- "$tmp/thermal" "$tmp/geometry" "$tmp/blocks" "$tmp/index" "$tmp/audio" "$tmp/center" "$tmp/fps" "$tmp/generated.h" "$tmp/queue"; rmdir "$tmp"' EXIT
 "$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined \
     -fno-sanitize-recover=all thermal_input_test.c -o "$tmp/thermal"
 "$tmp/thermal"
@@ -21,6 +21,10 @@ done
 "$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Iinclude -fsanitize=address,undefined \
     -fno-sanitize-recover=all center_test.c -o "$tmp/center" -pthread -ldl
 "$tmp/center"
+
+"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -Iinclude -fsanitize=address,undefined \
+    -fno-sanitize-recover=all fps_test.c -o "$tmp/fps" -pthread -ldl
+"$tmp/fps"
 
 "$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined \
     -fno-sanitize-recover=all vulkan/blocks_test.c -o "$tmp/blocks"

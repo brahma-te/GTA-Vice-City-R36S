@@ -177,20 +177,25 @@ class Display:
         self.text(self.title,50,48,33,WHITE,342)
         self.language_badge(interactive)
         self.rect(32,111,576,1,LINE)
-        self.text(caption,32,132,23)
+        self.text(caption,32,119,23)
+
+    def fps_notice(self, y):
+        self.text(tr('fps_hint'),32,y,17,ACCENT,576)
+        self.text(tr('fps_off'),32,y+24,17,WHITE,576)
 
     def choice(self,selected,seconds):
         self.head(tr('question'),True)
         options=[(tr('one'),tr('one_hint')), (tr('two'),tr('two_hint'))]
         for i,(name,hint) in enumerate(options):
-            y=184+i*95
+            y=157+i*84
             active=i==selected
-            self.rect(32,y,576,82,DARK if active else PANEL)
+            self.rect(32,y,576,75,DARK if active else PANEL)
             if active:
-                self.rect(32,y,5,82,ACCENT)
-            self.text('0'+str(i+1),51,y+13,17,ACCENT if active else MUTED)
-            self.text(name,92,y+10,23,ACCENT if active else WHITE)
-            self.text(hint,53,y+47,17,MUTED,532)
+                self.rect(32,y,5,75,ACCENT)
+            self.text('0'+str(i+1),51,y+11,17,ACCENT if active else MUTED)
+            self.text(name,92,y+8,23,ACCENT if active else WHITE)
+            self.text(hint,53,y+42,17,MUTED,532)
+        self.fps_notice(323)
         self.text(tr('edition'),32,373,15,WARN)
         self.text(tr('timer',seconds),32,394,15,MUTED)
         self.rect(32,419,576,1,LINE)
@@ -245,7 +250,8 @@ class Display:
             self.rect(52,267,536,10,LINE)
             self.rect(52,267,536*percent//100,10,ACCENT)
             self.text(tr('separate_files'),52,296,15,MUTED,526)
-            self.text(tr('power'),32,404,17,MUTED)
+            self.fps_notice(351)
+            self.text(tr('power'),32,418,17,MUTED)
             self.present(self.renderer)
 
     def issue(self,message):

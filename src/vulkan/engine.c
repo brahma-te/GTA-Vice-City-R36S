@@ -2,6 +2,7 @@
 #include <SDL2/SDL.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include "../fps.h"
 #include "core.h"
 #include "translate.h"
 #include "shared.h"
@@ -129,6 +130,33 @@ void *SDL_GL_GetProcAddress(const char *name){
 #endif
     return s3_proc(name,input_proc(name,p));
 }
+/* Draw into a small region of the final scanout, after any screen copy.
+ * Do not change game passes, depth, snapshots or the pipeline cache. */
+static void draw_fps(RenderFrame *f){
+    FpsBadge b;
+    if(!fps_badge(&b))return;
+    VkMemoryBarrier barrier={INFO(MEMORY_BARRIER),
+        .srcAccessMask=ACCESS_CLR|VK_ACCESS_TRANSFER_WRITE_BIT|VK_ACCESS_TRANSFER_READ_BIT,
+        .dstAccessMask=ACCESS_CLR};
+    vkCmdPipelineBarrier(f->cmd,STAGE_CLR|STAGE_T,STAGE_CLR,0,1,&barrier,0,NULL,0,NULL);
+    VkRenderingAttachmentInfo color={INFO(RENDERING_ATTACHMENT_INFO),
+        .imageView=f->target.im.view,.imageLayout=COLOR_LAYOUT,
+        .loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR,.storeOp=VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue.color.float32={0.04f,0.12f,0.16f,1.0f}};
+    VkRenderingInfo area={INFO(RENDERING_INFO),
+        .renderArea={{FPS_X,FPS_Y},{FPS_W,FPS_H}},.layerCount=1,
+        .colorAttachmentCount=1,.pColorAttachments=&color};
+    VkClearAttachment ink={.aspectMask=ASPECT_C,.colorAttachment=0,
+        .clearValue.color.float32={0.45f,1.0f,0.84f,1.0f}};
+    VkClearRect batch[FPS_SPANS];
+    for(unsigned i=0;i<b.n;i++){
+        FpsSpan r=b.pixels[i];
+        batch[i]=(VkClearRect){.rect={{r.x,r.y},{(uint32_t)r.w,(uint32_t)r.h}},.layerCount=1};
+    }
+    vkCmdBeginRendering(f->cmd,&area);
+    vkCmdClearAttachments(f->cmd,1,&ink,b.n,batch);
+    vkCmdEndRendering(f->cmd);
+}
 static void finish_frame(void){
     RenderFrame *f=gpu.current;
     flush_group();
@@ -137,6 +165,7 @@ static void finish_frame(void){
     else close_pass();
     if(snapshot.active||snapshot.pending)snapshot_screen(f);
     if(!gpu.index&&!driving.profile)prepare_drive();
+    draw_fps(f);
     finish_transfers(); frame_send();
     f->cpu=thread_time()-f->cpu;
     handoff(f);
@@ -148,7 +177,7 @@ static void finish_frame(void){
 void SDL_GL_SwapWindow(SDL_Window *w){
     ASSERT(vk.dev);
 #ifdef PORT_QUEUE
-    if(queue_on){submit_frame();throttle();return;}
+    if(queue_on){submit_frame();throttle();fps_after_frame();return;}
 #endif
     if(!output.window){
         display_init(w);
@@ -157,6 +186,7 @@ void SDL_GL_SwapWindow(SDL_Window *w){
     ASSERT(w==output.window);
     finish_frame();
     throttle();
+    fps_after_frame();
 #ifdef PORT_QUEUE
     if(gpu.verify){
         if(sent==1)clip_start();

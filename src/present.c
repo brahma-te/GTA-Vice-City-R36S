@@ -11,6 +11,7 @@
 #include <time.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include "fps.h"
 #include "thermal.h"
 #include "thermal_input.h"
 #include "gl_prepare.h"
@@ -188,6 +189,22 @@ static void verify_rgb(FILE *f,GLuint texture,unsigned frame) {
     fprintf(f,"%u,%zu,%d,%u\n",frame,pixels,different,glGetError());
     free(rgb);
 }
+/* The display thread has a separate GL context. Only this final surface
+ * receives the brief mode label, never a game texture or a save thumbnail. */
+static void draw_fps(void){
+    FpsBadge b;
+    if(!fps_badge(&b))return;
+    const GLfloat bg[4]={0.04f,0.12f,0.16f,1.0f}, ink[4]={0.45f,1.0f,0.84f,1.0f};
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(FPS_X,height-FPS_Y-FPS_H,FPS_W,FPS_H);
+    glClearBufferfv(GL_COLOR,0,bg);
+    for(unsigned i=0;i<b.n;i++){
+        FpsSpan r=b.pixels[i];
+        glScissor(r.x,height-r.y-r.h,r.w,r.h);
+        glClearBufferfv(GL_COLOR,0,ink);
+    }
+    glDisable(GL_SCISSOR_TEST);
+}
 static void *present(void *unused) {
     (void)unused;
     int ok=SDL_GL_MakeCurrent(win,consumer)==0;
@@ -221,6 +238,7 @@ static void *present(void *unused) {
         }
         glBindTexture(GL_TEXTURE_2D,s->output);
         glDrawArrays(GL_TRIANGLES,0,3);
+        draw_fps();
         if(audit && shown%149==94) verify_rgb(audit,s->output,shown);
         /* The CPU returning from swap alone need not guarantee that the GPU
          * finished sampling this texture. Publish a fence in both directions. */
@@ -349,7 +367,7 @@ static int init(SDL_Window *w) {
     pthread_mutex_unlock(&lock);
     return state>0;
 }
-void SDL_GL_SwapWindow(SDL_Window *w) {
+static void swap_game(SDL_Window *w) {
     if (!swap) swap=dlsym(RTLD_NEXT,"SDL_GL_SwapWindow");
     if (!drop) drop=dlsym(RTLD_NEXT,"SDL_GL_DeleteContext");
     if (!initialized) {
@@ -397,6 +415,10 @@ void SDL_GL_SwapWindow(SDL_Window *w) {
 #endif
     finish_frame();
     cool_if_needed();
+}
+void SDL_GL_SwapWindow(SDL_Window *w){
+    swap_game(w);
+    fps_after_frame();
 }
 static void finish_frame(void) {
 #ifdef SCENE_REUSE

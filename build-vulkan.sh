@@ -22,7 +22,7 @@ python3 -IBS queue_gen.py include/GLES3/gl32.h > "$tmp/generated.h"
 cat > "$tmp/exports" <<'END'
 {
   global: SDL_GL_SetAttribute; SDL_GL_GetProcAddress; SDL_GL_SwapWindow;
-          SDL_GL_DeleteContext; SDL_GameControllerGetAxis; sem_wait;
+          SDL_GL_DeleteContext; SDL_GameControllerGetAxis; SDL_GameControllerGetButton; sem_wait;
           opendir; readdir; closedir; read;
   local: *;
 };
@@ -36,7 +36,7 @@ END
     -I"$tmp" -Iinclude -I. -I"$inc/libdrm" -idirafter "$inc" \
     -DPORT_QUEUE -DENABLE_QUEUE -DENABLE_CLIP -DSTATE_QUEUE -DSTREAM_QUEUE -DWIDE_QUEUE -DVK_PACKED_QUEUE -DVK_RING=4 \
     -DVK_INDEXED -Wl,-z,relro,-z,now -Wl,--version-script="$tmp/exports" \
-    -o "$tmp/video.so" clip.c stream_wait.c center.c audio_index.c "$tmp/reader.o" vulkan/engine.c -L"$lib" \
+    -o "$tmp/video.so" clip.c stream_wait.c center.c audio_index.c fps.c -DGTA_FPS_CONTROLS "$tmp/reader.o" vulkan/engine.c -L"$lib" \
     -l:libvulkan.so.1 -l:libshaderc.so.1 -l:libdrm.so.2 -pthread -ldl -lm
 "${tool}strip" --strip-unneeded "$tmp/video.so"
 mv -f -- "$tmp/video.so" ../out/vulkan/libgta-davos.so

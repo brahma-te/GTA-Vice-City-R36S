@@ -10,7 +10,7 @@ python3 -IBS queue_gen.py include/GLES3/gl32.h >"$work/generated.h"
 cat >"$work/gta.exports" <<'EOF'
 {
   global: SDL_GL_SetAttribute; SDL_GL_GetProcAddress; SDL_GL_SwapWindow;
-          SDL_GL_DeleteContext; SDL_GameControllerGetAxis; sem_wait;
+          SDL_GL_DeleteContext; SDL_GameControllerGetAxis; SDL_GameControllerGetButton; sem_wait;
           opendir; readdir; closedir;
   local: *;
 };
@@ -18,7 +18,7 @@ EOF
 flags=(-DENABLE_QUEUE -DENABLE_CLIP clip.c -DENABLE_OPAQUE -DGLES_PACKED_QUEUE -DDEFAULT_QUEUE -DQUEUE_THERMAL
        -DWIDE_QUEUE -DSTREAM_QUEUE -DQUEUE_CREDIT -DSTATE_QUEUE -DSERVICE_IDLE
        -DTRANSFER stream_wait.c -DBLIT_TRANSFER -DENABLE_JOIN -DSELECT_GROUPS
-       -DGROUP_ALPHA -DVALID_RANGE -DSCENE_REUSE center.c audio_index.c gl_prepare.c)
+       -DGROUP_ALPHA -DVALID_RANGE -DSCENE_REUSE center.c audio_index.c fps.c -DGTA_FPS_CONTROLS gl_prepare.c)
 tool=${CROSS_COMPILE-aarch64-linux-gnu-}
 games=()
 for name in gta3 gtavc; do

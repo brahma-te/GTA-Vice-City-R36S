@@ -36,3 +36,35 @@ Sint16 SDLCALL SDL_GameControllerGetAxis(SDL_GameController *pad,SDL_GameControl
     Sint16 v=next_axis(pad,axis);
     return use_center ? center_axis(pad,axis,v) : v;
 }
+
+#ifdef GTA_FPS_CONTROLS
+/* A chord must not also trigger the game action assigned to physical X.
+ * Preserve a normal button press and leave other controllers untouched. */
+static __typeof__(&SDL_GameControllerGetButton) next_button;
+static pthread_once_t button_once=PTHREAD_ONCE_INIT;
+static void find_button(void){
+    next_button=dlsym(RTLD_NEXT,"SDL_GameControllerGetButton");
+    if(!next_button)abort();
+}
+static _Thread_local SDL_GameController *muted_pad;
+static _Thread_local SDL_GameControllerButton muted_button;
+Uint8 SDLCALL SDL_GameControllerGetButton(SDL_GameController *pad,SDL_GameControllerButton b){
+    pthread_once(&button_once,find_button);
+    Uint8 value=next_button(pad,b);
+    if(!pad)return value;
+    if(pad==muted_pad&&b==muted_button){
+        if(!value)muted_pad=NULL;
+        return 0;
+    }
+    if(!value||b<SDL_CONTROLLER_BUTTON_A||b>SDL_CONTROLLER_BUTTON_Y)return value;
+    SDL_GameControllerButtonBind bind=SDL_GameControllerGetBindForButton(pad,b);
+    if(bind.bindType!=SDL_CONTROLLER_BINDTYPE_BUTTON||bind.value.button!=2)return value;
+    SDL_Joystick *stick=SDL_GameControllerGetJoystick(pad);
+    if(!stick||!handheld_pad(SDL_JoystickName(stick),SDL_JoystickGetGUID(stick)))return value;
+    if(SDL_JoystickGetButton(stick,12)&&!SDL_JoystickGetButton(stick,13)){
+        muted_pad=pad;muted_button=b;
+        return 0;
+    }
+    return value;
+}
+#endif
