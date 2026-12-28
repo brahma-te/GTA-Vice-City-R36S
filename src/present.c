@@ -189,8 +189,40 @@ static void verify_rgb(FILE *f,GLuint texture,unsigned frame) {
     fprintf(f,"%u,%zu,%d,%u\n",frame,pixels,different,glGetError());
     free(rgb);
 }
-/* The display thread has a separate GL context. Only this final surface
- * receives the brief mode label, never a game texture or a save thumbnail. */
+/* Reuse the existing screen shader and scissor a second triangle down to
+ * the counter. Its texelFetch takes absolute window coordinates. The texture
+ * is narrow, allocated on first use and updated only for a new reading. */
+static void draw_counter(GLuint *texture,unsigned *last){
+    const FpsBadge *b=fps_counter();
+    if(!b)return;
+    FpsSpan box=b->box;
+    int bottom=height-box.y-box.h;
+    if(bottom<0||width<box.x+box.w)return;
+    if(!*texture){
+        glGenTextures(1,texture);
+        glBindTexture(GL_TEXTURE_2D,*texture);
+        glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,LIVE_X+LIVE_W,height);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        *last=~0u;
+    }else glBindTexture(GL_TEXTURE_2D,*texture);
+    if(*last!=b->value){
+        uint32_t rgba[LIVE_H][LIVE_W];
+        for(int y=0;y<LIVE_H;y++)for(int x=0;x<LIVE_W;x++)rgba[y][x]=0xff291f0a;
+        for(unsigned i=0;i<b->n;i++){
+            FpsSpan r=b->pixels[i];
+            for(int y=0;y<r.h;y++)for(int x=0;x<r.w;x++)
+                rgba[box.h-1-(r.y-box.y+y)][r.x-box.x+x]=0xffd6ff73;
+        }
+        glTexSubImage2D(GL_TEXTURE_2D,0,box.x,bottom,LIVE_W,LIVE_H,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+        *last=b->value;
+    }
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(box.x,bottom,box.w,box.h);
+    glDrawArrays(GL_TRIANGLES,0,3);
+    glDisable(GL_SCISSOR_TEST);
+}
+/* Only the final surface receives the cap notification and live meter. */
 static void draw_fps(void){
     FpsBadge b;
     if(!fps_badge(&b))return;
@@ -210,7 +242,8 @@ static void *present(void *unused) {
     int ok=SDL_GL_MakeCurrent(win,consumer)==0;
     if (!ok) fprintf(stderr,"GTA presenter: make current failed: %s\n",SDL_GetError());
     int attached=ok;
-    GLuint program=ok?make_program():0;
+    GLuint program=ok?make_program():0,counter=0;
+    unsigned last_reading=0;
     ok=ok && program && glIsTexture(slots[0].output) && glIsTexture(slots[1].output);
     if (ok) {
         glUseProgram(program);
@@ -238,6 +271,7 @@ static void *present(void *unused) {
         }
         glBindTexture(GL_TEXTURE_2D,s->output);
         glDrawArrays(GL_TRIANGLES,0,3);
+        draw_counter(&counter,&last_reading);
         draw_fps();
         if(audit && shown%149==94) verify_rgb(audit,s->output,shown);
         /* The CPU returning from swap alone need not guarantee that the GPU
@@ -245,6 +279,7 @@ static void *present(void *unused) {
         s->consumed=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
         if(!s->consumed)glFinish();
         swap(win);
+        fps_presented(0);
         if (log) fprintf(log,"%u,%ld,%ld,%u\n",shown,start,now(),glGetError());
         pthread_mutex_lock(&lock);
         ++shown;
@@ -253,6 +288,7 @@ static void *present(void *unused) {
     pthread_mutex_unlock(&lock);
     if (log) fclose(log);
     if (audit) fclose(audit);
+    if(counter)glDeleteTextures(1,&counter);
     if (attached) SDL_GL_MakeCurrent(win,NULL);
     return NULL;
 }

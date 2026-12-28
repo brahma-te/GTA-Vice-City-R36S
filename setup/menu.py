@@ -28,9 +28,11 @@ def press(selection, button):
         return selection, None
     if button in (8,9):
         return 1-selection, None
-    if button in (0,13):
+    # Raw GO-Super joystick IDs. Printed A is b1 and printed B is b0.
+    # The SDL controller profile used by the game has its own button names.
+    if button in (1,13):
         return selection, ('auto','both')[selection]
-    if button == 1:
+    if button == 0:
         return selection, 'back'
     return selection, None
 

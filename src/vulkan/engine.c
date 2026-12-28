@@ -130,42 +130,52 @@ void *SDL_GL_GetProcAddress(const char *name){
 #endif
     return s3_proc(name,input_proc(name,p));
 }
-/* Draw into a small region of the final scanout, after any screen copy.
- * Do not change game passes, depth, snapshots or the pipeline cache. */
-static void draw_fps(RenderFrame *f){
-    FpsBadge b;
-    if(!fps_badge(&b))return;
-    VkMemoryBarrier barrier={INFO(MEMORY_BARRIER),
-        .srcAccessMask=ACCESS_CLR|VK_ACCESS_TRANSFER_WRITE_BIT|VK_ACCESS_TRANSFER_READ_BIT,
-        .dstAccessMask=ACCESS_CLR};
-    vkCmdPipelineBarrier(f->cmd,STAGE_CLR|STAGE_T,STAGE_CLR,0,1,&barrier,0,NULL,0,NULL);
-    VkRenderingAttachmentInfo color={INFO(RENDERING_ATTACHMENT_INFO),
-        .imageView=f->target.im.view,.imageLayout=COLOR_LAYOUT,
-        .loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR,.storeOp=VK_ATTACHMENT_STORE_OP_STORE,
-        .clearValue.color.float32={0.04f,0.12f,0.16f,1.0f}};
-    VkRenderingInfo area={INFO(RENDERING_INFO),
-        .renderArea={{FPS_X,FPS_Y},{FPS_W,FPS_H}},.layerCount=1,
-        .colorAttachmentCount=1,.pColorAttachments=&color};
+static VkClearRect badge_rect(FpsSpan r){
+    return (VkClearRect){.rect={{r.x,gpu.kms?r.y:H-r.y-r.h},{(uint32_t)r.w,(uint32_t)r.h}},.layerCount=1};
+}
+/* Reuse attachment zero of a final, full-screen pass whenever possible.
+ * If the scene still needs a copy, draw only after that copy has finished. */
+static void draw_label(RenderFrame *f,const FpsBadge *b,int in_pass){
     VkClearAttachment ink={.aspectMask=ASPECT_C,.colorAttachment=0,
-        .clearValue.color.float32={0.45f,1.0f,0.84f,1.0f}};
-    VkClearRect batch[FPS_SPANS];
-    for(unsigned i=0;i<b.n;i++){
-        FpsSpan r=b.pixels[i];
-        batch[i]=(VkClearRect){.rect={{r.x,r.y},{(uint32_t)r.w,(uint32_t)r.h}},.layerCount=1};
+        .clearValue.color.float32={0.04f,0.12f,0.16f,1.0f}};
+    VkClearRect box=badge_rect(b->box);
+    if(in_pass){
+        vkCmdClearAttachments(f->cmd,1,&ink,1,&box);
+    }else{
+        VkMemoryBarrier barrier={INFO(MEMORY_BARRIER),
+            .srcAccessMask=ACCESS_CLR|VK_ACCESS_TRANSFER_WRITE_BIT|VK_ACCESS_TRANSFER_READ_BIT,
+            .dstAccessMask=ACCESS_CLR};
+        vkCmdPipelineBarrier(f->cmd,STAGE_CLR|STAGE_T,STAGE_CLR,0,1,&barrier,0,NULL,0,NULL);
+        VkRenderingAttachmentInfo color={INFO(RENDERING_ATTACHMENT_INFO),
+            .imageView=f->target.im.view,.imageLayout=COLOR_LAYOUT,
+            .loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR,.storeOp=VK_ATTACHMENT_STORE_OP_STORE,
+            .clearValue=ink.clearValue};
+        VkRenderingInfo area={INFO(RENDERING_INFO),.renderArea=box.rect,.layerCount=1,
+            .colorAttachmentCount=1,.pColorAttachments=&color};
+        vkCmdBeginRendering(f->cmd,&area);
     }
-    vkCmdBeginRendering(f->cmd,&area);
-    vkCmdClearAttachments(f->cmd,1,&ink,b.n,batch);
-    vkCmdEndRendering(f->cmd);
+    ink.clearValue.color=(VkClearColorValue){.float32={0.45f,1.0f,0.84f,1.0f}};
+    VkClearRect batch[FPS_SPANS];
+    for(unsigned i=0;i<b->n;i++)batch[i]=badge_rect(b->pixels[i]);
+    vkCmdClearAttachments(f->cmd,1,&ink,b->n,batch);
+    if(!in_pass)vkCmdEndRendering(f->cmd);
 }
 static void finish_frame(void){
     RenderFrame *f=gpu.current;
     flush_group();
     if(state.framebuffer)fail("present with framebuffer %u",state.framebuffer);
+    const FpsBadge *live=fps_counter();
+    if(live&&f->pass&&!f->held&&!snapshot.active&&!snapshot.pending&&!tile_post.pending){
+        draw_label(f,live,1);
+        live=NULL;
+    }
     if(f->tail.primary){tex.alias=NULL;late_end(f,1);}
     else close_pass();
     if(snapshot.active||snapshot.pending)snapshot_screen(f);
     if(!gpu.index&&!driving.profile)prepare_drive();
-    draw_fps(f);
+    if(live)draw_label(f,live,0);
+    FpsBadge cap;
+    if(fps_badge(&cap))draw_label(f,&cap,0);
     finish_transfers(); frame_send();
     f->cpu=thread_time()-f->cpu;
     handoff(f);

@@ -6,7 +6,7 @@ import hashlib, io, json, os, re, subprocess, zipfile
 
 ROOT = Path(__file__).resolve().parent
 SETUP = ROOT / 'setup'
-V = '1.0.0'
+V = '1.1.0'
 EMBED = ('i18n.py', 'installer.py', 'menu.py', 'pad_exit.py', 'start.py')
 STAMP = (2026, 12, 1, 0, 0, 0)
 

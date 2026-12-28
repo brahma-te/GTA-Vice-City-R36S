@@ -17,13 +17,13 @@ SDL_Joystick *SDLCALL SDL_GameControllerGetJoystick(SDL_GameController *c){
 const char *SDLCALL SDL_JoystickName(SDL_Joystick *s){assert(s==stick);return pname;}
 SDL_JoystickGUID SDLCALL SDL_JoystickGetGUID(SDL_Joystick *s){assert(s==stick);return guid;}
 Uint8 SDLCALL SDL_JoystickGetButton(SDL_Joystick *s,int key){
-    assert(s==stick&&(key==12||key==13));return buttons[key];
+    assert(s==stick&&(key==2||key==3||key==12||key==13));return buttons[key];
 }
 SDL_GameControllerButtonBind SDLCALL SDL_GameControllerGetBindForButton(
         SDL_GameController *p,SDL_GameControllerButton b){
     assert(p==pad);
     return (SDL_GameControllerButtonBind){.bindType=SDL_CONTROLLER_BINDTYPE_BUTTON,
-        .value.button=b==SDL_CONTROLLER_BUTTON_X?mapped:(int)b};
+        .value.button=b==SDL_CONTROLLER_BUTTON_X?mapped:b==SDL_CONTROLLER_BUTTON_BACK?12:(int)b};
 }
 static Uint8 SDLCALL next_mock(SDL_GameController *p,SDL_GameControllerButton b){
     assert(p==pad&&b>=0&&b<16);
@@ -37,7 +37,9 @@ static void mask(void){
     assert(SDL_GameControllerGetButton(pad,x)==1);
     buttons[12]=1;
     pname="USB pad";assert(SDL_GameControllerGetButton(pad,x)==1);
-    pname="GO-Super Gamepad";mapped=3;assert(SDL_GameControllerGetButton(pad,x)==1);
+    pname="GO-Super Gamepad";mapped=1;assert(SDL_GameControllerGetButton(pad,x)==1);
+    mapped=3;assert(!SDL_GameControllerGetButton(pad,x));
+    buttons[x]=0;assert(!SDL_GameControllerGetButton(pad,x));buttons[x]=1;
     mapped=2;buttons[13]=1;assert(SDL_GameControllerGetButton(pad,x)==1);
     buttons[13]=0;assert(!SDL_GameControllerGetButton(pad,x));
     buttons[12]=0;assert(!SDL_GameControllerGetButton(pad,x));
@@ -46,7 +48,32 @@ static void mask(void){
     buttons[12]=1;
     for(int i=0;i<16;i++){
         buttons[i]=1;
-        if(i!=2)assert(SDL_GameControllerGetButton(pad,(SDL_GameControllerButton)i)==1);
+        assert(SDL_GameControllerGetButton(pad,(SDL_GameControllerButton)i)==
+               (i!=2&&i!=3&&i!=SDL_CONTROLLER_BUTTON_BACK));
+    }
+    buttons[12]=0;
+    for(int i=2;i<=3;i++){
+        SDL_GameControllerButton k=(SDL_GameControllerButton)i;
+        assert(!SDL_GameControllerGetButton(pad,k));
+        buttons[i]=0;assert(!SDL_GameControllerGetButton(pad,k));
+        buttons[i]=1;assert(SDL_GameControllerGetButton(pad,k));
+    }
+    SDL_GameControllerButton back=SDL_CONTROLLER_BUTTON_BACK;
+    memset(buttons,0,sizeof(buttons));
+    assert(!SDL_GameControllerGetButton(pad,back));
+    buttons[back]=buttons[12]=1;
+    pname="USB pad";assert(SDL_GameControllerGetButton(pad,back)==1);pname="GO-Super Gamepad";
+    assert(!SDL_GameControllerGetButton(pad,back));
+    buttons[back]=buttons[12]=0;
+    assert(SDL_GameControllerGetButton(pad,back)==1);
+    assert(!SDL_GameControllerGetButton(pad,back));
+    const int chords[]={2,3,13};
+    for(int i=0;i<3;i++){
+        buttons[back]=buttons[12]=1;
+        assert(!SDL_GameControllerGetButton(pad,back));
+        buttons[chords[i]]=1;assert(!SDL_GameControllerGetButton(pad,back));
+        buttons[chords[i]]=buttons[back]=buttons[12]=0;
+        assert(!SDL_GameControllerGetButton(pad,back));
     }
 }
 static void clock_test(int mode){
@@ -90,8 +117,66 @@ static void draw_test(int mode){
             assert(!check[y-FPS_Y][x-FPS_X]++);
     }
 }
+static void counter_test(void){
+    assert(!fps_counter());
+    fps_presented(100);
+    assert(!window.epoch);
+    for(unsigned rate=1;rate<=165;rate++){
+        unsigned g=rate*2+1;
+        atomic_store(&generation,g);
+        assert(fps_counter()&&!fps_counter()->value);
+        for(unsigned i=0;i<=rate*3;i++){
+            uint64_t t=SECOND_NS+i*(uint64_t)SECOND_NS/rate;
+            fps_presented(t);
+            fps_presented(t); /* duplicate timestamps never increase the count */
+        }
+        assert(fps_counter()->value==rate+1);
+        fps_presented(SECOND_NS); /* clock changed */
+        assert(!fps_counter()->value);
+        atomic_fetch_add(&generation,1);
+        assert(!fps_counter());
+    }
+    atomic_store(&generation,501);
+    for(int i=0;i<=60;i++)fps_presented(SECOND_NS+SECOND_NS*i/60);
+    assert(fps_counter()->value==61);
+    fps_presented(SECOND_NS*3);
+    assert(fps_counter()->value==22); /* 30+1 presentations in 1.5 s */
+    for(unsigned n=0;n<=1000;n++){
+        atomic_store(&reading,((uint64_t)501<<32)|n);
+        const FpsBadge *b=fps_counter();
+        assert(b&&b->value==n&&b->n&&b->n<=FPS_SPANS);
+        assert(b->box.x==LIVE_X&&b->box.y==LIVE_Y&&b->box.w<=LIVE_W&&b->box.h==LIVE_H);
+        unsigned char pixels[LIVE_H][LIVE_W]={{0}};
+        for(unsigned i=0;i<b->n;i++){
+            FpsSpan r=b->pixels[i];
+            assert(r.x>LIVE_X&&r.y>LIVE_Y&&r.w>=2&&r.h==2);
+            assert(r.x+r.w<LIVE_X+b->box.w&&r.y+r.h<LIVE_Y+LIVE_H);
+            for(int y=r.y;y<r.y+r.h;y++)for(int x=r.x;x<r.x+r.w;x++)
+                assert(!pixels[y-LIVE_Y][x-LIVE_X]++);
+        }
+    }
+    atomic_store(&generation,0);
+}
+static void toggle_test(int fd,int root){
+    int valid;
+    send_key(fd,12,0,1);send_key(fd,2,0,1);
+    send_key(fd,3,1,1);send_key(fd,12,1,1);send_key(fd,3,0,1);
+    send_key(fd,3,1,129);send_key(fd,3,0,1);send_key(fd,3,1,2);
+    send_key(fd,13,1,1);send_key(fd,3,1,1);send_key(fd,13,0,1);send_key(fd,3,0,1);
+    input();assert(!fps_counter());
+    send_key(fd,3,1,1);send_key(fd,3,1,1);send_key(fd,2,1,1);
+    input();assert(fps_counter()&&limit.mode==60&&load_mode(root,&valid)==60&&valid);
+    send_key(fd,3,0,1);send_key(fd,2,0,1);
+    send_key(fd,2,1,1);send_key(fd,3,1,1);
+    input();assert(fps_counter()&&limit.mode==0&&load_mode(root,&valid)==0&&valid);
+    send_key(fd,3,0,1);send_key(fd,2,0,1);
+    send_key(fd,3,1,1);send_key(fd,3,0,1);
+    input();assert(!fps_counter()&&limit.mode==0&&load_mode(root,&valid)==0&&valid);
+    send_key(fd,12,0,1);input();
+}
 int main(void){
     clock_test(60);clock_test(30);
+    counter_test();
     mask();draw_test(0);draw_test(30);draw_test(60);
     char dir[]="/tmp/r36s-fps-XXXXXX";
     assert(mkdtemp(dir));
@@ -116,9 +201,10 @@ int main(void){
     send_key(fd[1],12,0,1);send_key(fd[1],2,1,1);send_key(fd[1],12,1,1);
     fps_after_frame();assert(limit.mode==60);
     atomic_store(&notice,60);assert(!fps_badge(&b)&&!atomic_load(&notice));
+    toggle_test(fd[1],root);
     lock_file(root);
     close(fd[1]);input();assert(limit.pad==-1);
     assert(close(root)==0&&rmdir(dir)==0);limit.root=-1;
-    puts("FPS: Select + X, exit exclusion, 120000 deadlines, 3 badges, controller, persistence and file guards passed");
+    puts("FPS: Select + X/Y, exit exclusion, 120000 deadlines, 165 rates, 1001 counter labels, 3 caps, input and persistence passed");
     return 0;
 }

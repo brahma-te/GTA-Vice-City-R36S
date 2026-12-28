@@ -145,9 +145,10 @@ static void present_now(RenderFrame *f,unsigned serial,RenderFrame *next){
         if(check)verify_output(serial,f->draws);
         output.swap(output.window);
         glFinish();
+        fps_presented(0);
         if(!serial && gpu.kms&&!gpu.verify&&!kms_start(output.window))
             fprintf(stderr,"VK KMS unavailable, shared compositor active\n");
-    }
+    }else fps_presented(scanout.last_vblank);
     if(clocks_trace.active)
         clock_row(serial,f->send_time,f->ended,begin,done,scanout.requested,scanout.replied,ticks());
     if(gpu.diagnostic){GLenum err=glGetError();if(err)fail("swap %u GL %x",serial,err);}

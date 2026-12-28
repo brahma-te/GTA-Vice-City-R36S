@@ -38,7 +38,7 @@ Sint16 SDLCALL SDL_GameControllerGetAxis(SDL_GameController *pad,SDL_GameControl
 }
 
 #ifdef GTA_FPS_CONTROLS
-/* A chord must not also trigger the game action assigned to physical X.
+/* A chord must not also trigger the game action assigned to physical X or Y.
  * Preserve a normal button press and leave other controllers untouched. */
 static __typeof__(&SDL_GameControllerGetButton) next_button;
 static pthread_once_t button_once=PTHREAD_ONCE_INIT;
@@ -47,22 +47,47 @@ static void find_button(void){
     if(!next_button)abort();
 }
 static _Thread_local SDL_GameController *muted_pad;
-static _Thread_local SDL_GameControllerButton muted_button;
+static _Thread_local unsigned muted_buttons;
+/* Both games use Select on its own for the camera. Send that tap on release
+ * so opening the meter, changing the cap or quitting cannot change the view. */
+static _Thread_local SDL_GameController *select_pad;
+static _Thread_local int select_used;
+static Uint8 select_action(SDL_GameController *pad,Uint8 value){
+    if(!value){
+        if(pad!=select_pad)return 0;
+        select_pad=NULL;
+        return !select_used;
+    }
+    SDL_Joystick *stick=SDL_GameControllerGetJoystick(pad);
+    if(pad!=select_pad){
+        SDL_GameControllerButtonBind key=SDL_GameControllerGetBindForButton(pad,SDL_CONTROLLER_BUTTON_BACK);
+        if(!stick||key.bindType!=SDL_CONTROLLER_BINDTYPE_BUTTON||key.value.button!=12||
+            !handheld_pad(SDL_JoystickName(stick),SDL_JoystickGetGUID(stick)))return value;
+        select_pad=pad;select_used=0;
+    }
+    if(stick&&(SDL_JoystickGetButton(stick,2)||SDL_JoystickGetButton(stick,3)||
+               SDL_JoystickGetButton(stick,13)))select_used=1;
+    return 0;
+}
 Uint8 SDLCALL SDL_GameControllerGetButton(SDL_GameController *pad,SDL_GameControllerButton b){
     pthread_once(&button_once,find_button);
     Uint8 value=next_button(pad,b);
-    if(!pad)return value;
-    if(pad==muted_pad&&b==muted_button){
-        if(!value)muted_pad=NULL;
+    if(pad&&b==SDL_CONTROLLER_BUTTON_BACK)return select_action(pad,value);
+    if(!pad||b<SDL_CONTROLLER_BUTTON_A||b>SDL_CONTROLLER_BUTTON_Y)return value;
+    unsigned bit=1u<<(unsigned)b;
+    if(pad==muted_pad&&(muted_buttons&bit)){
+        if(!value)muted_buttons&=~bit;
         return 0;
     }
-    if(!value||b<SDL_CONTROLLER_BUTTON_A||b>SDL_CONTROLLER_BUTTON_Y)return value;
+    if(!value)return value;
     SDL_GameControllerButtonBind bind=SDL_GameControllerGetBindForButton(pad,b);
-    if(bind.bindType!=SDL_CONTROLLER_BINDTYPE_BUTTON||bind.value.button!=2)return value;
+    if(bind.bindType!=SDL_CONTROLLER_BINDTYPE_BUTTON||(bind.value.button!=2&&bind.value.button!=3))return value;
     SDL_Joystick *stick=SDL_GameControllerGetJoystick(pad);
     if(!stick||!handheld_pad(SDL_JoystickName(stick),SDL_JoystickGetGUID(stick)))return value;
     if(SDL_JoystickGetButton(stick,12)&&!SDL_JoystickGetButton(stick,13)){
-        muted_pad=pad;muted_button=b;
+        if(select_pad==pad)select_used=1;
+        if(muted_pad!=pad)muted_buttons=0;
+        muted_pad=pad;muted_buttons|=bit;
         return 0;
     }
     return value;

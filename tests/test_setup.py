@@ -264,10 +264,12 @@ class Setup(unittest.TestCase):
                 self.assertEqual(game.call_count,1)
 
     def test_pad_choices(self):
-        self.assertEqual(menu.press(0,0),(0,'auto'))
+        self.assertEqual(menu.press(0,1),(0,'auto'))
+        self.assertEqual(menu.press(1,1),(1,'both'))
         self.assertEqual(menu.press(0,9),(1,None))
         self.assertEqual(menu.press(1,13),(1,'both'))
-        self.assertEqual(menu.press(1,1),(1,'back'))
+        self.assertEqual(menu.press(1,0),(1,'back'))
+        self.assertEqual(menu.press(0,0),(0,'back'))
         self.assertEqual(menu.press(0,6),(0,None))
         row = lambda k,v=1,event=1: struct.pack('<IhBB',0,v,event,k)
         with patch.object(menu.time,'monotonic',side_effect=[0.,0.,0.,0.,0.,0.,0.,26.]), \
@@ -346,7 +348,7 @@ class Setup(unittest.TestCase):
         self.addCleanup(os.close,wr)
         self.screen.pad=rd
         self.screen.live=True
-        for event,n in [(129,11),(1,9),(1,11),(1,0)]:
+        for event,n in [(129,11),(1,9),(1,11),(1,1)]:
             os.write(wr,struct.pack('<IhBB',0,1,event,n))
         rendered=[]
         with patch.object(self.screen,'choice',side_effect=lambda item,t: rendered.append((item,i18n.language()))):
@@ -355,6 +357,9 @@ class Setup(unittest.TestCase):
         self.assertIn((1,'en'),rendered)
         self.assertIn((1,'uk'),rendered)
         self.assertEqual(i18n.language(),'uk')
+        os.write(wr,struct.pack('<IhBB',0,1,1,0))
+        with patch.object(self.screen,'choice'):
+            self.assertEqual(self.screen.choose(),'back')
         self.screen.pad=-1
         self.screen.live=False
 
@@ -382,6 +387,8 @@ class Setup(unittest.TestCase):
                 self.screen.fps_notice(323)
                 hint,warning=[c.args[0] for c in draw.call_args_list]
                 self.assertIn('Select + X',hint)
+                self.assertIn('Select + Y',hint)
+                self.assertIn('Лічильник' if code=='uk' else 'Live FPS',hint)
                 self.assertIn('60 FPS → UNLIM → 30 FPS',hint)
                 self.assertIn('Frame Limiter',warning)
                 self.assertIn(word,warning)

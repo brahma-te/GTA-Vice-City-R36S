@@ -1,4 +1,4 @@
-/* R36S Select + X. Independent of the engine's own 30 fps limiter.
+/* R36S Select + X changes the cap. Select + Y shows the presentation rate.
  * Only the game thread reads input, writes the choice or sleeps. */
 #define _GNU_SOURCE
 #include "fps.h"
@@ -13,7 +13,8 @@
 #include <time.h>
 #include <unistd.h>
 
-typedef struct { int select,x,start; } Chord;
+typedef struct { int select,x,y,start; } Chord;
+enum { NO_ACTION, CHANGE_CAP, TOGGLE_COUNTER };
 typedef struct {
     int ready,root,pad,mode;
     Chord chord;
@@ -22,6 +23,9 @@ typedef struct {
 } Limiter;
 static Limiter limit={.root=-1,.pad=-1};
 static _Atomic uint64_t notice;
+/* Even generations are disabled. A quick off/on cannot reuse a stale sample. */
+static _Atomic unsigned generation;
+static _Atomic uint64_t reading;
 #define SECOND_NS INT64_C(1000000000)
 
 static int64_t mono(void){
@@ -35,10 +39,12 @@ static int pressed(Chord *p,const struct js_event *e){
     int init=e->type&JS_EVENT_INIT;
     if(e->number==12)p->select=e->value==1&&!init;
     if(e->number==13)p->start=e->value!=0;
-    if(e->number!=2)return 0;
-    int edge=!p->x&&e->value==1&&!init;
-    p->x=e->value!=0;
-    return edge&&p->select&&!p->start;
+    if(e->number!=2&&e->number!=3)return NO_ACTION;
+    int *key=e->number==2?&p->x:&p->y;
+    int edge=!p->x&&!p->y&&e->value==1&&!init;
+    *key=e->value!=0;
+    if(!edge||!p->select||p->start)return NO_ACTION;
+    return e->number==2?CHANGE_CAP:TOGGLE_COUNTER;
 }
 static int load_mode(int dir,int *writable){
     *writable=0;
@@ -107,7 +113,12 @@ static void input(void){
             close(limit.pad);limit.pad=-1;break;
         }
         for(size_t i=0;i<(size_t)n/sizeof(*events);i++){
-            if(!pressed(&limit.chord,&events[i]))continue;
+            int action=pressed(&limit.chord,&events[i]);
+            if(action==TOGGLE_COUNTER){
+                atomic_fetch_add_explicit(&generation,1,memory_order_relaxed);
+                continue;
+            }
+            if(action!=CHANGE_CAP)continue;
             limit.mode=next_mode(limit.mode);
             limit.deadline=0;limit.fraction=0;
             announce(save_mode(limit.root,limit.mode));
@@ -145,28 +156,85 @@ __attribute__((destructor)) static void fps_close(void){
     if(limit.root>=0)close(limit.root);
 }
 
-static void make_badge(FpsBadge *out,unsigned mode){
-    static const char letters[]="036FPSUNLIM ";
+/* Reuse the previous half-second as well. The first reading takes half a
+ * second, subsequent readings cover approximately one second. No polling,
+ * file access, allocation or timers on the disabled path. */
+typedef struct {
+    uint64_t last,begin,previous_ns;
+    unsigned epoch,count,previous_count;
+} FpsWindow;
+static FpsWindow window; /* Only the presentation thread writes this. */
+void fps_presented(uint64_t timestamp_ns){
+    unsigned g=atomic_load_explicit(&generation,memory_order_relaxed);
+    if(!(g&1))return;
+    uint64_t t=timestamp_ns?timestamp_ns:(uint64_t)mono();
+    if(!t)return;
+    if(window.epoch!=g||t<window.last){
+        window=(FpsWindow){.last=t,.begin=t,.epoch=g};
+        atomic_store_explicit(&reading,(uint64_t)g<<32,memory_order_relaxed);
+        return;
+    }
+    if(t==window.last)return;
+    window.last=t;
+    window.count++;
+    uint64_t elapsed=t-window.begin;
+    if(elapsed<SECOND_NS/2)return;
+    uint64_t duration=elapsed+window.previous_ns;
+    uint64_t frames=(uint64_t)window.count+window.previous_count;
+    uint64_t rate=(frames*SECOND_NS+duration/2)/duration;
+    if(rate>999)rate=999;
+    atomic_store_explicit(&reading,((uint64_t)g<<32)|(rate+1),memory_order_relaxed);
+    window.begin=t;
+    window.previous_count=window.count;
+    window.previous_ns=elapsed;
+    window.count=0;
+}
+
+static void label(FpsBadge *out,FpsSpan box,int scale,const char *word){
+    static const char letters[]="0123456789FPSUNLIM -";
     static const unsigned char font[][7]={
-        {14,17,19,21,25,17,14},{30,1,1,14,1,1,30},{14,16,16,30,17,17,14},
+        {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
+        {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
+        {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
+        {14,17,17,15,1,1,14},
         {31,16,16,30,16,16,16},{30,17,17,30,16,16,16},{15,16,16,14,1,1,30},
         {17,17,17,17,17,17,14},{17,25,25,21,19,19,17},{16,16,16,16,16,16,31},
-        {14,4,4,4,4,4,14},{17,27,21,21,17,17,17},{0}
+        {14,4,4,4,4,4,14},{17,27,21,21,17,17,17},{0},{0,0,0,14,0,0,0}
     };
-    const char *word=mode==60?"60 FPS":mode==30?"30 FPS":"UNLIM";
-    int left=FPS_X+(FPS_W-(int)(strlen(word)*18-3))/2;
+    _Static_assert(sizeof(letters)-1==sizeof(font)/sizeof(*font),"font");
+    int left=box.x+(box.w-((int)strlen(word)*6-1)*scale)/2;
+    int top=box.y+(box.h-7*scale)/2;
+    out->box=box;
     out->n=0;
-    for(int i=0;word[i];i++){
+    for(int i=0;i<7&&word[i];i++){
         const unsigned char *glyph=font[strchr(letters,word[i])-letters];
         for(int y=0;y<7;y++){
             for(int x=0;x<5;){
                 if(!(glyph[y]&(16>>x))){x++;continue;}
                 int start=x++;
                 while(x<5&&(glyph[y]&(16>>x)))x++;
-                out->pixels[out->n++]=(FpsSpan){left+i*18+start*3,FPS_Y+8+y*3,(x-start)*3,3};
+                out->pixels[out->n++]=(FpsSpan){left+(i*6+start)*scale,top+y*scale,(x-start)*scale,scale};
             }
         }
     }
+}
+static void make_badge(FpsBadge *out,unsigned mode){
+    label(out,(FpsSpan){FPS_X,FPS_Y,FPS_W,FPS_H},3,mode==60?"60 FPS":mode==30?"30 FPS":"UNLIM");
+}
+const FpsBadge *fps_counter(void){
+    unsigned g=atomic_load_explicit(&generation,memory_order_relaxed);
+    if(!(g&1))return NULL;
+    uint64_t n=atomic_load_explicit(&reading,memory_order_relaxed);
+    unsigned v=(n>>32)==g?(unsigned)n:0;
+    /* Build geometry only when the displayed integer changes. */
+    static _Thread_local FpsBadge live;
+    if(!live.n||live.value!=v){
+        char text[12]="FPS --";
+        if(v)snprintf(text,sizeof(text),"FPS %u",(v-1)%1000);
+        label(&live,(FpsSpan){LIVE_X,LIVE_Y,v>100?LIVE_W:80,LIVE_H},2,text);
+        live.value=v;
+    }
+    return &live;
 }
 int fps_badge(FpsBadge *out){
     uint64_t n=atomic_load_explicit(&notice,memory_order_acquire);
