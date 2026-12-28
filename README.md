@@ -1,8 +1,10 @@
 # GTA Vice City for R36S
 
-**[Download the installer](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/latest/download/GTA-Vice-City-R36S.sh)** · [ZIP with one script](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/latest/download/GTA-Vice-City-R36S.zip) · [SHA-256](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/latest/download/SHA256SUMS.txt) · [Українська](#українська)
+**[Download GTA-Vice-City-R36S.sh · 19.0 MB](https://brahma-te.github.io/GTA-Vice-City-R36S/?get=1.2.0&lang=en)** · [SHA-256](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/download/v1.2.0/SHA256SUMS.txt) · [Українська](#українська)
 
 ## English
+
+**Copy just two items to `ports` on your SD card** — the downloaded `GTA-Vice-City-R36S.sh` and your complete `Grand Theft Auto Vice City` Steam folder. On the R36S, open **Ports** and run the installer. **No internet, separate ZIP or preinstalled game port is needed on the handheld.**
 
 Run classic **GTA Vice City** on a 64-bit R36S using the native **reVC** port and your own PC game files. One shortcut picks Vulkan when it works and falls back to OpenGL ES. You can also install two shortcuts to pick the renderer yourself.
 
@@ -18,15 +20,17 @@ See [the exact package, libraries and credits](THIRD_PARTY.md#english). This is 
 
 ### Which copy works?
 
-Use the [classic Steam edition, App ID 12110](https://store.steampowered.com/app/12110/), tested with build **2745**. [The Definitive Edition](https://store.steampowered.com/app/1546990/) uses different data and **will not work**, even if you rename the folder. The installer contains no game assets, music or prebuilt game engine.
+Use the [classic Steam edition, App ID 12110](https://store.steampowered.com/app/12110/), tested with build **2745**. [The Definitive Edition](https://store.steampowered.com/app/1546990/) uses different data and **will not work**, even if you rename the folder. You supply the original Steam files, including the audio.
 
-### Install
+### Install on the R36S
 
-1. In Steam, open **Properties → Installed Files → Browse**. Use a clean copy with the original audio. Allow **3.5 GB free** on the games partition before copying.
-2. Copy the entire `Grand Theft Auto Vice City` folder into `ports`. Put `GTA-Vice-City-R36S.sh` next to that folder. If you downloaded the ZIP, extract its single script. Keep the original file names and avoid nesting the game folder twice.
-3. Connect to Wi-Fi, open **Ports** and run the script. Refresh the game list if needed. For offline setup, put the unopened [PortMaster gtavc.zip](https://github.com/PortsMaster-MV/PortMaster-MV-New/releases/download/2025-10-07_1242/gtavc.zip) beside the script. Setup checks the pinned archive and the required files by SHA-256. You can play offline afterwards.
+1. On your computer, [download the offline installer](https://brahma-te.github.io/GTA-Vice-City-R36S/?get=1.2.0&lang=en). The page fetches and checks the port components in your browser and saves **one `.sh` file**. Wait for 100%. If the browser blocks automatic saving, select **Save .sh**. Your Steam files stay on your device.
+2. In Steam, open **Properties → Installed Files → Browse**. Use a clean copy with the original audio. Allow **3.5 GB free** on the games partition before copying. Copy `Grand Theft Auto Vice City` and `GTA-Vice-City-R36S.sh` side by side into `ports`, as shown below. Keep the original file names and copy the entire folder.
+3. On the handheld, open **Ports** and launch the installer. Refresh the list if it does not appear. You can do this with Wi-Fi off.
 4. Use **← →** for the language and **↑ ↓** for one or two shortcuts. The highlight in **EN | УКР** shows the active installer language. Press **A** or **Start** to confirm, **B** to cancel. After 25 seconds without a direction change, setup accepts the current choice. It starts with one shortcut selected. The game language is separate.
 5. Wait a few minutes for copying and verification. With **one shortcut** the game opens immediately. With **two shortcuts** refresh Ports to see `GTA Vice City - Vulkan` and `GTA Vice City - OpenGL ES`. They share saves, settings and the FPS limit. The installer moves inside the game folder.
+
+**Verified offline.** We installed version 1.2.0 in isolated Linux with networking disabled. Both shortcut layouts passed with the unmodified Steam build 2745. The second run preserved the test save, edited controls and FPS limit. The renderer modules are unchanged from 1.1.0. The performance measurements below were recorded on the R36S with DavOS.
 
 ```text
 ports/
@@ -106,9 +110,9 @@ The longer recording (49–91 s) includes a fall into the water and the hospital
 ### Saves, updates and troubleshooting
 
 - Setup creates `ports/r36s_gtavc/`. Saves go in `userfiles/`, settings in `reVC.ini`. Setup applies the profile once, so later changes stick. The original Steam folder and an older `ports/gtavc/` installation stay separate. After verification, you can move the Steam folder off the card and keep it on your PC.
-- **Updating from 1.0** — back up `r36s_gtavc/` and its shortcuts on your PC. Move that installation and its old shortcuts out of `ports` before a fresh install. After quitting the new copy, restore only `userfiles/`, `reVC.ini` and, if present, `fps.mode`. Keep the new modules. A single script cannot replace an earlier set of modules in place.
+- **Updating from 1.0 or 1.1** — back up `r36s_gtavc/` and its shortcuts on your PC. Move that installation and its old shortcuts out of `ports` before a fresh install. After quitting the new copy, restore only `userfiles/`, `reVC.ini` and, if present, `fps.mode`. Keep the new modules. A single script cannot replace an earlier set of modules in place.
 - We verified all **1432 files** in the source Steam copy. Setup checks the **1410 required files**. These include this build’s sound effects, dialogue and radio files. If verification fails, verify the original copy in Steam and recopy the entire folder.
-- Check `r36s_gtavc/r36s/launch.log` for the selected renderer and `r36s_gtavc/log.txt` for game errors. If setup cannot download the engine, use the pinned PortMaster ZIP above.
+- Check `r36s_gtavc/r36s/launch.log` for the selected renderer and `r36s_gtavc/log.txt` for game errors. If the script was truncated, copy it again. The complete file has **18,991,052 bytes**.
 - Optional terminal checks from `ports` are `bash "GTA-Vice-City-R36S.sh" --check` before setup, `--verify` after setup, and `--detect` to show Auto's selection without launching. Add `--lang en` or `--lang uk`. With two shortcuts use, for example, `bash "GTA Vice City - OpenGL ES.sh" --verify`.
 
 [Building and testing](BUILD.md) · [Third-party components](THIRD_PARTY.md)
@@ -117,7 +121,9 @@ The longer recording (49–91 s) includes a fall into the water and the hospital
 
 ## Українська
 
-**[Завантажити інсталятор](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/latest/download/GTA-Vice-City-R36S.sh)** · [ZIP з одним скриптом](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/latest/download/GTA-Vice-City-R36S.zip) · [SHA-256](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/latest/download/SHA256SUMS.txt) · [English](#english)
+**[Завантажити GTA-Vice-City-R36S.sh · 19,0 МБ](https://brahma-te.github.io/GTA-Vice-City-R36S/?get=1.2.0&lang=uk)** · [SHA-256](https://github.com/brahma-te/GTA-Vice-City-R36S/releases/download/v1.2.0/SHA256SUMS.txt) · [English](#english)
+
+**Скопіюй у `ports` на картці лише два елементи** — завантажений `GTA-Vice-City-R36S.sh` і всю папку `Grand Theft Auto Vice City` зі Steam. На R36S відкрий **Ports** та запусти інсталятор. **Консолі не потрібні інтернет, окремий ZIP або попередньо встановлений порт гри.**
 
 Класична **GTA Vice City** для 64-бітної R36S працює на рушії **reVC** з твоїми файлами гри для ПК. Один ярлик сам вибирає Vulkan, а якщо він недоступний, переходить на OpenGL ES. Якщо хочеш вибирати сам, можна встановити два окремі ярлики.
 
@@ -133,15 +139,17 @@ The longer recording (49–91 s) includes a fall into the water and the hospital
 
 ### Яка версія підійде
 
-Бери [класичне видання Steam, App ID 12110](https://store.steampowered.com/app/12110/). Перевірена збірка **2745**. [The Definitive Edition](https://store.steampowered.com/app/1546990/) використовує інші дані й **не підходить**. Перейменування папки не допоможе. Файли гри, музика та готовий рушій до інсталятора не входять.
+Бери [класичне видання Steam, App ID 12110](https://store.steampowered.com/app/12110/). Перевірена збірка **2745**. [The Definitive Edition](https://store.steampowered.com/app/1546990/) використовує інші дані й **не підходить**. Перейменування папки не допоможе. Використовуй власну копію зі Steam з оригінальним звуком.
 
-### Встановлення
+### Встановлення на R36S
 
-1. У Steam відкрий **Властивості → Встановлені файли → Огляд**. Потрібна чиста копія з оригінальним аудіо. Перед копіюванням залиш на ігровому розділі картки **3,5 ГБ вільного місця**.
-2. Скопіюй всю папку `Grand Theft Auto Vice City` у `ports`. Поруч поклади `GTA-Vice-City-R36S.sh`. Якщо завантажив ZIP, розпакуй єдиний скрипт. Залиш імена файлів як є. Перевір, що папка гри не вкладена ще раз у таку саму папку.
-3. Підключи консоль до Wi-Fi та запусти скрипт у **Ports**. За потреби онови список ігор. Для встановлення без інтернету поклади поруч зі скриптом [архів PortMaster gtavc.zip](https://github.com/PortsMaster-MV/PortMaster-MV-New/releases/download/2025-10-07_1242/gtavc.zip) без розпакування. Скрипт звірить контрольні суми SHA-256 архіву й потрібних файлів. Після встановлення можна грати без мережі.
+1. На комп’ютері [завантаж автономний інсталятор](https://brahma-te.github.io/GTA-Vice-City-R36S/?get=1.2.0&lang=uk). Сторінка отримає та перевірить компоненти порту в браузері й збереже **один файл `.sh`**. Дочекайся 100%. Якщо браузер блокує автоматичне збереження, натисни **Зберегти .sh**. Файли Steam залишаються на твоєму пристрої.
+2. У Steam відкрий **Властивості → Встановлені файли → Огляд**. Потрібна чиста копія з оригінальним аудіо. Перед копіюванням залиш на ігровому розділі картки **3,5 ГБ вільного місця**. Поклади `Grand Theft Auto Vice City` і `GTA-Vice-City-R36S.sh` поруч у `ports`, як на схемі нижче. Скопіюй папку цілком і збережи початкові назви файлів.
+3. На консолі відкрий **Ports** і запусти інсталятор. Якщо його немає в меню, онови список ігор. Wi-Fi можна залишити вимкненим.
 4. **← →** перемикають мову, **↑ ↓** вибирають кількість ярликів. Індикатор **EN | УКР** підсвічує активну мову інсталятора. **A** або **Start** підтверджує вибір, **B** скасовує. Через 25 секунд без натискання стрілок спрацює поточний вибір. Початковий варіант — один ярлик. Мова гри налаштовується окремо.
 5. Копіювання та перевірка займають кілька хвилин. З **одним ярликом** гра одразу запуститься. З **двома ярликами** онови список ігор у Ports. З’являться `GTA Vice City - Vulkan` і `GTA Vice City - OpenGL ES`. Обидва використовують спільні збереження, налаштування та ліміт FPS. Інсталятор переміститься всередину папки гри.
+
+**Перевірено без мережі.** Інсталятор 1.2.0 пройшов чисте встановлення в ізольованому Linux без доступу до інтернету в обох режимах ярликів. Для тесту взято оригінальну збірку Steam 2745. Повторний запуск зберіг тестовий сейв, змінені кнопки й ліміт FPS. Графічні модулі залишилися такими самими, як у 1.1.0. Наведені нижче показники швидкодії виміряно на R36S із DavOS.
 
 ```text
 ports/
@@ -219,9 +227,9 @@ RK3326, Mali-G31, DavOS 12202026, драйвер g29p1, класична Steam-�
 ### Збереження, оновлення та допомога
 
 - Скрипт створює `ports/r36s_gtavc/`. Збереження лежать у `userfiles/`, налаштування у `reVC.ini`. Профіль застосовується під час встановлення один раз. Вихідна папка Steam та старий порт у `ports/gtavc/` залишаються окремо. Після перевірки можна забрати вихідну папку Steam із картки й зберігати її на ПК.
-- **Оновлення з 1.0.** Зроби на ПК резервну копію `r36s_gtavc/` і відповідних ярликів. Перед чистим встановленням прибери з `ports` попередню копію та її ярлики. Після виходу з нової гри поверни лише `userfiles/`, `reVC.ini` та `fps.mode`, якщо він є. Залиш нові модулі. Проста заміна скрипта не оновлює попередню збірку.
+- **Оновлення з 1.0 або 1.1.** Зроби на ПК резервну копію `r36s_gtavc/` і відповідних ярликів. Перед чистим встановленням прибери з `ports` попередню копію та її ярлики. Після виходу з нової гри поверни лише `userfiles/`, `reVC.ini` та `fps.mode`, якщо він є. Залиш нові модулі. Проста заміна скрипта не оновлює попередню збірку.
 - У вихідній Steam-копії ми перевірили всі **1432 файли**. Скрипт звіряє **1410 потрібних файлів**. До перевірки входять звуки, діалоги й радіостанції цієї версії. Якщо перевірка не проходить, віднови файли у Steam і скопіюй папку заново.
-- Обраний графічний режим записано в `r36s_gtavc/r36s/launch.log`, помилки гри шукай у `r36s_gtavc/log.txt`. Якщо не завантажується рушій, скористайся архівом PortMaster за посиланням вище.
+- Обраний графічний режим записано в `r36s_gtavc/r36s/launch.log`, помилки гри шукай у `r36s_gtavc/log.txt`. Якщо файл скопіювався неповністю, перенеси його ще раз. Правильний розмір — **18 991 052 байт**.
 - У терміналі з папки `ports` можна виконати `bash "GTA-Vice-City-R36S.sh" --check` до встановлення. Після встановлення параметр `--verify` перевіряє файли, а `--detect` показує вибір автоматичного ярлика без запуску гри. Для вибору мови додай `--lang uk` або `--lang en`. Для двох ярликів підійде `bash "GTA Vice City - OpenGL ES.sh" --verify`.
 
 [Збірка й тести](BUILD.md) · [Сторонні компоненти](THIRD_PARTY.md)

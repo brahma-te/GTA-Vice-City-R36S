@@ -4,7 +4,7 @@
 
 ## English
 
-For a regular installation use the [release script and your own Steam copy](README.md). To package the checked-in modules, use Bash and Python 3 from the repository root in Linux or WSL.
+For normal use, [download the complete installer](README.md). The following commands reproduce it from the repository on Linux or WSL using Bash and Python 3.
 
 ```bash
 python3 -IBS tests/test_setup.py
@@ -12,7 +12,15 @@ python3 -IBS package.py
 sha256sum dist/*.sh
 ```
 
-The script in `dist` contains setup, controller handling, both renderers, a Vulkan capability probe, launch settings and checksums. The Steam manifest stores only the required paths, sizes and SHA-256 values. Packaging needs neither network access nor game data. To keep a different build in `dist`, use `--output another_directory`.
+The build fetches the pinned PortMaster MV archive, verifies its SHA-256 and checks each selected member. To build without networking, pass `--archive /path/to/gtavc.zip` using the matching developer input listed in [THIRD_PARTY.md](THIRD_PARTY.md). The tool never reads Steam files. It writes `dist/GTA-Vice-City-R36S.sh` and `dist/SHA256SUMS.txt`. Use `--output another_directory` to keep a previous build.
+
+The shell header reads only the installer ZIP at launch. The engine and additional files follow it in manifest order and are checked individually on first installation. The handheld does not need the network or another archive.
+
+### Browser download
+
+The page in `docs` constructs the same file from a small installer section and the pinned PortMaster MV files. To reproduce the public manifest separately, use `python3 -IBS package.py --site dist/site`. Check the JSON against `docs/v1.2.0.json`. The release page pins its hash, the script length and the final SHA-256 in `docs/index.html`. For a new release, update these values and the version in the page, links and tests. Keep the generated `.sh` local. Only the manifest, page code and published checksums are needed for the download.
+
+Run `node --test tests/test_download.cjs` with Node 22 or newer for the browser assembly tests. To also check the live pinned files, run `R36S_COMPARE_SCRIPT=dist/GTA-Vice-City-R36S.sh node --test tests/test_download.cjs`.
 
 ### Rebuild the modules
 
@@ -42,7 +50,7 @@ Each `--verify` compares the result in `out` byte for byte with the correspondin
 
 ### Verification
 
-- The 17 installer tests use synthetic data. They cover language choice and persistence, the EN / УКР indicator, button labels, the FPS hints, rejection of the remaster, both layouts, fallback to OpenGL ES, preservation of user files and exiting the selected game.
+- The 22 installer tests use synthetic data. They cover language choice and persistence, the EN / УКР indicator, button labels, the FPS hints, rejection of the remaster, both layouts, fallback to OpenGL ES, preservation of user files and exiting the selected game. They also check corrupted and missing components, interrupted setup, ignored external archives, the real shell wrapper and an installation without network access.
 - The renderer suite exercises queues, geometry, buffer lifetimes, texture and state caches, data preparation, thermal limits and left-stick centering. Its FPS tests cover 120,000 deadlines, 165 rates, 1,001 counter labels, the three caps, saved state, the Select + X/Y shortcuts, ordinary button actions and avoiding conflicts with exit. Host tests require no GPU.
 - For the real data use `--check` before setup and `--verify` afterwards. For device results and the limits of older firmware testing see the [README](README.md).
 
@@ -62,7 +70,15 @@ python3 -IBS package.py
 sha256sum dist/*.sh
 ```
 
-У `dist` з’явиться один файл запуску. У ZIP усередині нього є програми встановлення й керування, два модулі, перевірка Vulkan, параметри запуску та список контрольних сум. У списку Steam збережено лише імена, розміри та SHA-256 потрібних файлів. Пакування працює без гри й без мережі. Скрипт не замінює іншу збірку в `dist`. Для нового варіанта можна вказати `--output інша_папка`.
+Збирач на ПК отримує зафіксований архів PortMaster MV, перевіряє SHA-256 і звіряє кожен потрібний файл. Для збірки без мережі вкажи `--archive /шлях/до/gtavc.zip` зі збіркою для розробника з [THIRD_PARTY.md](THIRD_PARTY.md). Збирач не читає файли Steam. У `dist` з’являться `GTA-Vice-City-R36S.sh` і `SHA256SUMS.txt`. Щоб зберегти попередню збірку, вкажи `--output інша_папка`.
+
+Під час запуску скрипт читає лише невеликий блок інсталятора. Рушій і додаткові файли зберігаються в кінці скрипта у визначеній послідовності. Інсталятор перевіряє їх під час першого встановлення. На консолі не потрібні мережа чи окремий архів.
+
+### Завантаження в браузері
+
+Сторінка в `docs` формує такий самий скрипт із коду інсталятора та компонентів PortMaster MV. Команда `python3 -IBS package.py --site dist/site` створить опис для сторінки. Звір його з `docs/v1.2.0.json`. У `docs/index.html` записано SHA-256 опису, розмір і SHA-256 готового файла. У наступному випуску онови ці дані й версію на сторінці, у посиланнях і тестах. Зібраний `.sh` залишається на ПК.
+
+Команда `node --test tests/test_download.cjs` перевіряє збірку в браузері за допомогою Node 22 або новішої версії. Для звірки з поточними файлами на сервері виконай `R36S_COMPARE_SCRIPT=dist/GTA-Vice-City-R36S.sh node --test tests/test_download.cjs`.
 
 ### Збірка модулів із коду
 
@@ -92,6 +108,6 @@ python3 -IBS package.py --base out --output dist/rebuilt
 
 ### Що покривають тести
 
-- `tests/test_setup.py` перевіряє 17 сценаріїв на штучних файлах. Серед них вибір і збереження мови, індикатор EN / УКР, кнопки підтвердження та скасування, підказки про Select + X, Select + Y і вимкнений Frame Limiter, відхилення ремастера, обидві схеми ярликів, повернення до OpenGL ES, захист даних і вихід лише із запущеної гри.
+- `tests/test_setup.py` перевіряє 22 сценарії на штучних файлах. Серед них вибір і збереження мови, індикатор EN / УКР, кнопки підтвердження та скасування, підказки про Select + X, Select + Y і вимкнений Frame Limiter, відхилення ремастера, обидві схеми ярликів, повернення до OpenGL ES, захист даних і вихід лише із запущеної гри. Додатково покриті пошкоджені компоненти, перерване встановлення, сторонні архіви, запуск справжнього скрипта та робота без мережі.
 - `test-renderer.sh` перевіряє черги команд, відсікання геометрії, час життя буферів, кеш текстур і параметрів, підготовку даних, термозахист та обробку стіка. Окремий тест перевіряє розрахунок часу для 120 000 кадрів, переходи 60 → UNLIM → 30, 165 значень FPS, 1 001 варіант напису, захист звичайних дій X, Y і Select від випадкового запуску, збереження ліміту й межі індикатора на екрані. Відеочип для цих тестів не потрібен.
 - Для перевірки власних даних на консолі перед встановленням запусти скрипт із `--check`, а після встановлення з `--verify`. Ігрові збереження й налаштування не перезаписуються. Виміряні результати на консолі наведено в [README](README.md).
