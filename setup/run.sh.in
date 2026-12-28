@@ -1,0 +1,87 @@
+#!/bin/bash
+# R36S only. Both native engines read the handheld directly through SDL2.
+# No global changes to input, the system console, PortMaster or its services.
+set -o pipefail
+cd -- "$(dirname -- "$0")/.." || exit 20
+GAMEDIR=$PWD
+@VAR@=@ENGINE@
+pad_name=/sys/class/input/js0/device/name
+if [[ -r "$pad_name" && $(<"$pad_name") == "GO-Super Gamepad" ]]; then
+    guid=190000004b4800000011000000010000
+    mapping=
+    for file in "$HOME/.config/SDL-GameControllerDB/gamecontrollerdb.txt" \
+      /opt/system/Tools/PortMaster/gamecontrollerdb.txt /opt/tools/PortMaster/gamecontrollerdb.txt \
+      /roms/ports/PortMaster/gamecontrollerdb.txt /opt/inttools/gamecontrollerdb.txt; do
+        [[ -r "$file" ]] || continue
+        mapping=$(LC_ALL=C grep -m1 "^$guid,GO-Super Gamepad," "$file")
+        if [[ -n "$mapping" ]]; then
+            export SDL_GAMECONTROLLERCONFIG_FILE="$file"
+            break
+        fi
+    done
+    if [[ -z "$mapping" ]]; then
+        mapping="$guid,GO-Super Gamepad,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,dpup:b8,dpdown:b9,dpleft:b10,dpright:b11,back:b12,start:b13,leftstick:b14,rightstick:b15,guide:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,"
+    fi
+    export SDL_GAMECONTROLLERCONFIG="$mapping"
+fi
+export LD_LIBRARY_PATH="$GAMEDIR/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GTA_R36S_GAME_ROOT="$GAMEDIR"
+unset LD_PRELOAD
+# DavOS R36S. Keep the library local to the game process.
+gta_video="$GAMEDIR/libs/@LIB@"
+if [[ "$@VAR@" == "@ENGINE@" && -r "$gta_video" && -x "./@ENGINE@" ]]; then
+  (
+    # Stock DavOS direct launch or the performance profile selected by perfmax.
+    gta_cpu=/sys/devices/system/cpu/cpufreq/policy0
+    gta_cpu_old=''
+    gta_gpu=/sys/class/devfreq/ff400000.gpu
+    gta_gpu_old=''
+    gta_dmc=/sys/class/devfreq/dmc
+    gta_dmc_old=''
+    gta_restore_clocks() {
+      if [[ -n "$gta_dmc_old" && -r "$gta_dmc/governor" && $(<"$gta_dmc/governor") == dmc_ondemand ]]; then
+        printf '%s\n' "$gta_dmc_old" >"$gta_dmc/governor" || printf '%s\n' "GTA: cannot restore DMC mode" >&2
+      fi
+      if [[ -n "$gta_gpu_old" && -r "$gta_gpu/governor" && $(<"$gta_gpu/governor") == performance ]]; then
+        printf '%s\n' "$gta_gpu_old" >"$gta_gpu/governor" || printf '%s\n' "GTA: cannot restore GPU mode" >&2
+      fi
+      if [[ -n "$gta_cpu_old" && -r "$gta_cpu/scaling_governor" && $(<"$gta_cpu/scaling_governor") == powersave ]]; then
+        printf '%s\n' "$gta_cpu_old" >"$gta_cpu/scaling_governor" || printf '%s\n' "GTA: cannot restore CPU mode" >&2
+      fi
+    }
+    trap gta_restore_clocks EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    if [[ -r "$gta_cpu/scaling_governor" && -w "$gta_cpu/scaling_governor" && -r "$gta_cpu/scaling_min_freq" && -r "$gta_cpu/scaling_max_freq" &&
+          $(<"$gta_cpu/scaling_min_freq") == 1008000 && $(<"$gta_cpu/scaling_max_freq") == 1296000 &&
+          -r "$gta_gpu/governor" && -w "$gta_gpu/governor" && -r "$gta_gpu/min_freq" && -r "$gta_gpu/max_freq" &&
+          $(<"$gta_gpu/min_freq") == 400000000 && $(<"$gta_gpu/max_freq") == 520000000 &&
+          -r "$gta_dmc/governor" && -w "$gta_dmc/governor" && -r "$gta_dmc/min_freq" && -r "$gta_dmc/max_freq" &&
+          $(<"$gta_dmc/min_freq") == 528000000 && $(<"$gta_dmc/max_freq") == 786000000 &&
+          ( ( $(<"$gta_cpu/scaling_governor") == ondemand &&
+             $(<"$gta_gpu/governor") == simple_ondemand &&
+             $(<"$gta_dmc/governor") == dmc_ondemand ) ||
+           ( -f /tmp/game-running && ! -L /tmp/game-running &&
+             $(<"$gta_cpu/scaling_governor") == performance &&
+             $(<"$gta_gpu/governor") == performance &&
+             $(<"$gta_dmc/governor") == performance ) ) ]]; then
+      if [[ $(<"$gta_cpu/scaling_governor") != powersave ]]; then
+        gta_cpu_old=$(<"$gta_cpu/scaling_governor")
+        printf '%s\n' powersave >"$gta_cpu/scaling_governor" || printf '%s\n' "GTA: using system CPU mode" >&2
+      fi
+      if [[ $(<"$gta_gpu/governor") != performance ]]; then
+        gta_gpu_old=$(<"$gta_gpu/governor")
+        printf '%s\n' performance >"$gta_gpu/governor" || printf '%s\n' "GTA: using system GPU mode" >&2
+      fi
+      if [[ $(<"$gta_dmc/governor") != dmc_ondemand ]]; then
+        gta_dmc_old=$(<"$gta_dmc/governor")
+        printf '%s\n' dmc_ondemand >"$gta_dmc/governor" || printf '%s\n' "GTA: using system DMC mode" >&2
+      fi
+    fi
+    @FLAGS@ LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}libMali.so:$gta_video" ./${@VAR@}
+  )
+else
+  echo 'GTA R36S module or engine missing' >&2
+  exit 24
+fi 2>&1 | tee log.txt
